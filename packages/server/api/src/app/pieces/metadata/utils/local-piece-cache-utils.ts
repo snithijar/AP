@@ -4,7 +4,7 @@ import { FastifyBaseLogger } from 'fastify'
 import semVer from 'semver'
 import { repoFactory } from '../../../core/db/repo-factory'
 import { system } from '../../../helper/system/system'
-import { PieceRegistryEntry } from '../cache'
+import { PieceRegistryEntry } from '../lru-piece-cache'
 import { PieceMetadataEntity, PieceMetadataSchema } from '../piece-metadata-entity'
 
 const repo = repoFactory(PieceMetadataEntity)
@@ -33,9 +33,14 @@ export function sortByNameAndVersionDesc(a: PieceMetadataSchema, b: PieceMetadat
 }
 
 export function lastVersionOfEachPiece(pieces: PieceMetadataSchema[]): PieceMetadataSchema[] {
-    return pieces.filter((piece, index, self) => index === self.findIndex((t) => t.name === piece.name))
+    const seen = new Map<string, PieceMetadataSchema>()
+    for (const piece of pieces) {
+        if (!seen.has(piece.name)) {
+            seen.set(piece.name, piece)
+        }
+    }
+    return Array.from(seen.values())
 }
-
 export async function loadDevPiecesIfEnabled(log: FastifyBaseLogger): Promise<PieceMetadataSchema[]> {
     const devPiecesConfig = system.get(AppSystemProp.DEV_PIECES)
     if (isNil(devPiecesConfig) || isEmpty(devPiecesConfig)) {
